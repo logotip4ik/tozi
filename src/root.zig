@@ -820,8 +820,8 @@ fn initializeNewPeers(
         const peer = peer_allocator.create(alloc) catch unreachable;
         errdefer peer_allocator.destroy(peer);
 
-        peer.initPtr(alloc, addr) catch |err| {
-            std.log.err("failed connecting with {t}", .{err});
+        peer.init(alloc, addr) catch |err| {
+            std.log.err("peer failed connecting to {f} with {t}", .{addr, err});
             peer_allocator.destroy(peer);
             continue;
         };
@@ -936,8 +936,8 @@ pub fn downloadMagnet(
             const peer = peer_allocator.create(alloc) catch unreachable;
             errdefer peer_allocator.destroy(peer);
 
-            peer.initPtr(alloc, addr) catch |err| {
-                std.log.err("failed connecting with {t}", .{err});
+            peer.init(alloc, addr) catch |err| {
+                std.log.err("peer failed connecting to {f} with {t}", .{addr, err});
                 peer_allocator.destroy(peer);
                 continue;
             };

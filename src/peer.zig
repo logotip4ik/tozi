@@ -71,7 +71,7 @@ pub const State = union(enum) {
     }
 };
 
-pub fn initPtr(
+pub fn init(
     self: *Peer,
     alloc: std.mem.Allocator,
     addr: std.Io.net.IpAddress,
