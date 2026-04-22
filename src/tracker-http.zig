@@ -84,10 +84,7 @@ pub fn init(
             },
             .canonical_name => {},
         }
-    } else |err| switch (err) {
-        error.Canceled => unreachable,
-        else => return err,
-    };
+    } else |err| return err;
     errdefer std.Io.Threaded.closeFd(socket);
 
     self.* = TrackerHttp{

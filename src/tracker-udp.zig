@@ -76,12 +76,25 @@ pub fn init(
     var host_buffer: [std.Io.net.HostName.max_len]u8 = undefined;
     const host = try uri.getHost(&host_buffer);
 
-    const socket = blk: {
-        const stream = try host.connect(io, port, .{ .mode = .dgram, .protocol = .udp });
-        const socket: std.posix.fd_t = @intCast(stream.socket.handle);
-        try tracker_utils.setNonBlock(socket);
-        break :blk socket;
-    };
+    var elem_buf: [16]std.Io.net.HostName.LookupResult = undefined;
+    var queue: std.Io.Queue(std.Io.net.HostName.LookupResult) = .init(&elem_buf);
+
+    var lookup = io.async(std.Io.net.HostName.lookup, .{
+        host,
+        io,
+        &queue,
+        .{ .port = port },
+    });
+    defer lookup.cancel(io) catch {};
+
+    const socket: std.posix.fd_t = while (queue.getOne(io)) |result| {
+        switch (result) {
+            .address => |addr| {
+                break try tracker_utils.connectToAddress(&addr, .udp);
+            },
+            .canonical_name => {},
+        }
+    } else |err| return err;
     errdefer std.Io.Threaded.closeFd(socket);
 
     self.* = TrackerUdp{
@@ -123,7 +136,7 @@ pub fn sendConnect(self: *TrackerUdp) !?void {
     const wrote = try self.socket.write(self.buffer.written()) orelse return null;
     _ = self.buffer.writer.consume(wrote);
 
-    if (self.buffer.writer.end != 0) return error.PacketCorrupt;
+    if (self.buffer.writer.end != 0) return error.FailedSendingPacket;
 
     self.state = .read_connect;
 }
@@ -137,7 +150,7 @@ pub fn readConnect(self: *TrackerUdp) !?void {
     const count = try self.socket.read(self.buffer.writer.unusedCapacitySlice()[0..message_len]) orelse return null;
     self.buffer.writer.end += count;
 
-    if (count != message_len) return error.PacketCorrupt;
+    if (count != message_len) return error.FailedReadingPackat;
     defer _ = self.buffer.writer.consumeAll();
 
     var r: std.Io.Reader = .fixed(self.buffer.written());
@@ -195,7 +208,7 @@ pub fn sendAnnounce(self: *TrackerUdp) !?void {
     const wrote = try self.socket.write(self.buffer.written()) orelse return null;
     _ = self.buffer.writer.consume(wrote);
 
-    if (self.buffer.writer.end != 0) return error.PacketCorrupt;
+    if (self.buffer.writer.end != 0) return error.FailedSendingPacket;
 
     self.state = .read_announce;
 }
@@ -209,7 +222,7 @@ pub fn readAnnounce(self: *TrackerUdp, alloc: std.mem.Allocator, announce: *trac
     const count = try self.socket.read(self.buffer.writer.unusedCapacitySlice()[0..max_message_len]) orelse return null;
     self.buffer.writer.end += count;
 
-    if (count < 20) return error.PacketCorrupt;
+    if (count < 8) return error.PacketTooSmall;
 
     var r: std.Io.Reader = .fixed(self.buffer.written());
 
@@ -222,6 +235,8 @@ pub fn readAnnounce(self: *TrackerUdp, alloc: std.mem.Allocator, announce: *trac
 
     switch (action) {
         1 => {
+            if (count < 20) return error.AnnounceTooSmall;
+
             announce.interval = try r.takeInt(u32, .big);
             announce.incomplete = try r.takeInt(u32, .big);
             announce.complete = try r.takeInt(u32, .big);
@@ -238,8 +253,10 @@ pub fn readAnnounce(self: *TrackerUdp, alloc: std.mem.Allocator, announce: *trac
                 );
             }
         },
-        2 => return error.WarningMessage,
-        3 => return error.Error,
+        3 => {
+            std.log.err("failed announce with {s}", .{r.buffered()});
+            return error.Error;
+        },
         else => return error.UnexpectedAction,
     }
 }
