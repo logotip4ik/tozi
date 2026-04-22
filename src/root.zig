@@ -260,7 +260,10 @@ pub fn downloadTorrent(
                 const socket = tracker.client.socket();
 
                 const nextOperation = tracker.nextOperation(alloc) catch |err| {
-                    std.log.warn("failed announcing with {t}", .{err});
+                    std.log.warn("failed announcing to {s} with {t}", .{
+                        tracker.tiers.items[tracker.used.tier].items[tracker.used.i],
+                        err,
+                    });
 
                     tracker.useNextUrl(alloc) catch |e| switch (e) {
                         error.NoAnnounceUrlAvailable => {
@@ -1007,7 +1010,10 @@ pub fn downloadMagnet(
                 const socket = tracker.client.socket();
 
                 const nextOperation = tracker.nextOperation(alloc) catch |err| {
-                    std.log.warn("failed announcing with {t}", .{err});
+                    std.log.warn("failed announcing to {s} with {t}", .{
+                        tracker.tiers.items[tracker.used.tier].items[tracker.used.i],
+                        err,
+                    });
 
                     tracker.useNextUrl(alloc) catch |e| switch (e) {
                         error.NoAnnounceUrlAvailable => {
