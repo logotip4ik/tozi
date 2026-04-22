@@ -265,6 +265,10 @@ pub fn downloadTorrent(
                         err,
                     });
 
+                    if (pieces.isDownloadComplete()) {
+                        break;
+                    }
+
                     tracker.useNextUrl(alloc) catch |e| switch (e) {
                         error.NoAnnounceUrlAvailable => {
                             std.log.info("all tracker urls are dead", .{});
@@ -778,10 +782,6 @@ pub fn downloadTorrent(
         }
 
         if (peer.state.isDead()) {
-            if (peer.extended_map.pex) |_| {
-                try kq.deleteTimer(tg.pack(.{ .peer = peer }));
-            }
-
             for (peers.items, 0..) |other_peer, i| {
                 if (other_peer == peer) {
                     killPeer(alloc, peers.swapRemove(i), kq, pieces, &peer_allocator);
@@ -803,6 +803,10 @@ fn killPeer(
     pieces: *PieceManager,
     peer_allocator: *PeerAllocator,
 ) void {
+    if (peer.extended_map.pex) |_| {
+        kq.deleteTimer(tg.pack(.{ .peer = peer })) catch unreachable;
+    }
+
     kq.killSocket(peer.socket.fd);
     pieces.killPeer(peer.working_on);
     peer.deinit(alloc);
@@ -824,7 +828,7 @@ fn initializeNewPeers(
         errdefer peer_allocator.destroy(peer);
 
         peer.init(alloc, addr) catch |err| {
-            std.log.err("peer failed connecting to {f} with {t}", .{addr, err});
+            std.log.err("peer failed connecting to {f} with {t}", .{ addr, err });
             peer_allocator.destroy(peer);
             continue;
         };
@@ -940,7 +944,7 @@ pub fn downloadMagnet(
             errdefer peer_allocator.destroy(peer);
 
             peer.init(alloc, addr) catch |err| {
-                std.log.err("peer failed connecting to {f} with {t}", .{addr, err});
+                std.log.err("peer failed connecting to {f} with {t}", .{ addr, err });
                 peer_allocator.destroy(peer);
                 continue;
             };
