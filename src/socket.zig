@@ -45,7 +45,10 @@ pub const Posix = struct {
         const n: usize = switch (std.posix.errno(rc)) {
             .SUCCESS => @intCast(rc),
             .AGAIN => return null,
-            else => return ReadError.ReadFailed,
+            else => |e| {
+                std.log.debug("failed reading with {t}", .{e});
+                return ReadError.ReadFailed;
+            },
         };
 
         if (n == 0) {
@@ -62,7 +65,10 @@ pub const Posix = struct {
         const n: usize = switch (std.posix.errno(rc)) {
             .SUCCESS => @intCast(rc),
             .AGAIN => return null,
-            else => return WriteError.WriteFailed,
+            else => |e| {
+                std.log.debug("failed reading with {t}", .{e});
+                return WriteError.WriteFailed;
+            }
         };
 
         if (n == 0) {
