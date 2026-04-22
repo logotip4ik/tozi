@@ -90,9 +90,21 @@ pub fn connectToAddress(addr: *const std.Io.net.IpAddress, comptime proto: enum 
         break :blk switch (std.posix.errno(rc)) {
             .SUCCESS => {
                 const fd: std.posix.fd_t = @intCast(rc);
+                errdefer std.Io.Threaded.closeFd(fd);
+
                 try setNonBlock(fd);
+
                 break :blk fd;
             },
+            .ACCES => return error.AccessDenied,
+            .AFNOSUPPORT => return error.AddressFamilyNotSupported,
+            .INVAL => return error.ProtocolFamilyNotAvailable,
+            .MFILE => return error.ProcessFdQuotaExceeded,
+            .NFILE => return error.SystemFdQuotaExceeded,
+            .NOBUFS => return error.SystemResources,
+            .NOMEM => return error.SystemResources,
+            .PROTONOSUPPORT => return error.ProtocolNotSupported,
+            .PROTOTYPE => return error.SocketTypeNotSupported,
             else => |e| return std.posix.unexpectedErrno(e),
         };
     };
@@ -101,11 +113,33 @@ pub fn connectToAddress(addr: *const std.Io.net.IpAddress, comptime proto: enum 
     var posix_addr: std.Io.Threaded.PosixAddress = undefined;
     const addr_len = std.Io.Threaded.addressToPosix(addr, &posix_addr);
 
-    const rc = std.posix.system.connect(fd, &posix_addr.any, addr_len);
-    switch (std.posix.errno(rc)) {
-        .SUCCESS, .AGAIN, .INPROGRESS => {},
-        .CONNREFUSED => return error.ConnectionRefused,
-        else => |e| return std.posix.unexpectedErrno(e),
+    while (true) {
+        const rc = std.posix.system.connect(fd, &posix_addr.any, addr_len);
+        switch (std.posix.errno(rc)) {
+            .SUCCESS, => break,
+            .AGAIN, .INPROGRESS => break,
+
+            .ACCES => return error.AccessDenied,
+            .PERM => return error.PermissionDenied,
+            .ADDRINUSE => return error.AddressInUse,
+            .ADDRNOTAVAIL => return error.AddressNotAvailable,
+            .AFNOSUPPORT => return error.AddressFamilyNotSupported,
+            .ALREADY => return error.ConnectionPending,
+            .BADF => unreachable, // sockfd is not a valid open file descriptor.
+            .CONNREFUSED => return error.ConnectionRefused,
+            .CONNRESET => return error.ConnectionResetByPeer,
+            .FAULT => unreachable, // The socket structure address is outside the user's address space.
+            .INTR => continue,
+            .ISCONN => unreachable, // The socket is already connected.
+            .HOSTUNREACH => return error.NetworkUnreachable,
+            .NETUNREACH => return error.NetworkUnreachable,
+            .NOTSOCK => unreachable, // The file descriptor sockfd does not refer to a socket.
+            .PROTOTYPE => unreachable, // The socket type does not support the requested communications protocol.
+            .TIMEDOUT => return error.ConnectionTimedOut,
+            .NOENT => return error.FileNotFound, // Returned when socket is AF.UNIX and the given path does not exist.
+            .CONNABORTED => unreachable, // Tried to reuse socket that previously received error.ConnectionRefused.
+            else => |e| return std.posix.unexpectedErrno(e),
+        }
     }
 
     return fd;
