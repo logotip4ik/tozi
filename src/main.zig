@@ -174,7 +174,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     } else try .init(alloc, torrent.pieces);
     defer pieces.deinit(alloc);
 
-    if (command == .verify) {
+    if (command == .verify or pieces.isDownloadComplete()) {
         return;
     }
 
