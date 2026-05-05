@@ -110,7 +110,7 @@ pub fn downloadTorrent(
                 tracker.queueEventIfEmpty(.{
                     .info_hash = torrent.info_hash,
                     .peer_id = peer_id,
-                    .left = torrent.total_len - pieces.downloaded,
+                    .left = torrent.total_len - @min(pieces.downloaded, torrent.total_len),
                     .downloaded = pieces.downloaded,
                     .uploaded = 0,
                     .num_want = Tracker.NUM_WANT_DEFAULT,
@@ -230,7 +230,7 @@ pub fn downloadTorrent(
                         tracker.queueEventIfEmpty(.{
                             .info_hash = torrent.info_hash,
                             .peer_id = peer_id,
-                            .left = torrent.total_len - pieces.downloaded,
+                            .left = torrent.total_len - @min(pieces.downloaded, torrent.total_len),
                             .downloaded = pieces.downloaded,
                             .uploaded = 0,
                             .num_want = 0,
