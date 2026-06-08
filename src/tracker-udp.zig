@@ -68,7 +68,7 @@ pub fn init(
     }
 
     const url = opts.url orelse unreachable;
-    utils.assert(utils.isUdp(url));
+    std.debug.assert(utils.isUdp(url));
 
     const uri: std.Uri = try .parse(url);
     const port: u16 = uri.port orelse return error.MissingPort;
@@ -118,7 +118,7 @@ pub fn deinit(self: *TrackerUdp, _: std.mem.Allocator) void {
 }
 
 pub fn prepareConnect(self: *TrackerUdp) !void {
-    utils.assert(self.state == .prepare_connect);
+    std.debug.assert(self.state == .prepare_connect);
 
     const w = &self.buffer.writer;
     _ = w.consumeAll();
@@ -131,7 +131,7 @@ pub fn prepareConnect(self: *TrackerUdp) !void {
 }
 
 pub fn sendConnect(self: *TrackerUdp) !?void {
-    utils.assert(self.state == .send_connect);
+    std.debug.assert(self.state == .send_connect);
 
     const wrote = try self.socket.write(self.buffer.written()) orelse return null;
     _ = self.buffer.writer.consume(wrote);
@@ -142,7 +142,7 @@ pub fn sendConnect(self: *TrackerUdp) !?void {
 }
 
 pub fn readConnect(self: *TrackerUdp) !?void {
-    utils.assert(self.state == .read_connect);
+    std.debug.assert(self.state == .read_connect);
 
     const message_len = 16;
     try self.buffer.ensureTotalCapacity(message_len);
@@ -173,7 +173,7 @@ pub fn readConnect(self: *TrackerUdp) !?void {
 }
 
 pub fn prepareAnnounce(self: *TrackerUdp, stats: *const tracker_utils.Stats) !void {
-    utils.assert(self.state == .prepare_announce);
+    std.debug.assert(self.state == .prepare_announce);
 
     const w = &self.buffer.writer;
     _ = w.consumeAll();
@@ -203,7 +203,7 @@ pub fn prepareAnnounce(self: *TrackerUdp, stats: *const tracker_utils.Stats) !vo
 }
 
 pub fn sendAnnounce(self: *TrackerUdp) !?void {
-    utils.assert(self.state == .send_announce);
+    std.debug.assert(self.state == .send_announce);
 
     const wrote = try self.socket.write(self.buffer.written()) orelse return null;
     _ = self.buffer.writer.consume(wrote);
@@ -214,7 +214,7 @@ pub fn sendAnnounce(self: *TrackerUdp) !?void {
 }
 
 pub fn readAnnounce(self: *TrackerUdp, alloc: std.mem.Allocator, announce: *tracker_utils.AnnounceResponse) !?void {
-    utils.assert(self.state == .read_announce);
+    std.debug.assert(self.state == .read_announce);
 
     const max_message_len = 4 * 1024;
     try self.buffer.ensureTotalCapacity(max_message_len);

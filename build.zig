@@ -19,6 +19,12 @@ pub fn build(b: *std.Build) void {
 
     const build_options_module = build_options.createModule();
 
+    const hashMod = b.addModule("hash", .{
+        .root_source_file = b.path("src/hash.zig"),
+        .target = target,
+        .optimize = .ReleaseFast,
+    });
+
     const toziMod = b.addModule("tozi", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
@@ -26,6 +32,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "tls", .module = tlsDep.module("tls") },
             .{ .name = "build_options", .module = build_options_module },
+            .{ .name = "hash", .module = hashMod },
         },
     });
 

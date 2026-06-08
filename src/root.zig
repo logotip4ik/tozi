@@ -16,6 +16,7 @@ pub const Magnet = @import("magnet.zig");
 
 const proto = @import("proto.zig");
 pub const utils = @import("utils.zig");
+pub const hash = @import("hash");
 
 const ENABLE_FAST = true;
 const ENABLE_EXTENSION = true;
@@ -191,7 +192,7 @@ pub fn downloadTorrent(
                 var buf: [WORKER_MESSAGE_SIZE * 12]u8 = undefined;
                 const count = try std.posix.read(read_pipe, &buf);
 
-                utils.assert(@rem(count, WORKER_MESSAGE_SIZE) == 0);
+                std.debug.assert(@rem(count, WORKER_MESSAGE_SIZE) == 0);
 
                 var r: std.Io.Reader = .fixed(buf[0..count]);
                 while (r.peek(WORKER_MESSAGE_SIZE) catch null) |_| {
@@ -868,7 +869,7 @@ fn hashAndWrite(
     const expectedHash = torrent.pieces[piece.index * 20 ..];
     var computedHash: [20]u8 = undefined;
 
-    std.crypto.hash.Sha1.hash(piece.written(), &computedHash, .{});
+    hash.hash(piece.written(), &computedHash);
 
     if (std.mem.eql(u8, computedHash[0..20], expectedHash[0..20])) {
         files.writePieceData(io, piece.index, torrent.piece_len, piece.written()) catch |err| {
@@ -900,7 +901,7 @@ fn hashAndWrite(
         };
     };
 
-    utils.assert(wrote == pipeBytes.len);
+    std.debug.assert(wrote == pipeBytes.len);
 }
 
 const DownloadMagnetContext = struct {

@@ -55,7 +55,7 @@ pub fn init(
 ) !void {
     const isHttp = utils.isHttp(url);
     const isHttps = utils.isHttps(url);
-    utils.assert(isHttp or isHttps);
+    std.debug.assert(isHttp or isHttps);
 
     const urlDupe = try alloc.dupe(u8, url);
     errdefer alloc.free(urlDupe);
@@ -194,7 +194,7 @@ pub const TlsHandshake = struct {
         const wrote = try self.socket.write(res.send[res.sendPos..]) orelse return;
         res.sendPos += @intCast(wrote);
 
-        utils.assert(res.sendPos <= Tls.max_ciphertext_record_len);
+        std.debug.assert(res.sendPos <= Tls.max_ciphertext_record_len);
 
         if (res.sendPos == res.send.len) {
             self.recvPos = @intCast(shiftUnused(&self.recvBuf, res.unusedRecv));
@@ -286,7 +286,7 @@ pub const TlsHandshake = struct {
 };
 
 pub fn prepareRequest(self: *TrackerHttp, alloc: std.mem.Allocator, stats: *const tracker_utils.Stats) !void {
-    utils.assert(self.state == .prepare);
+    std.debug.assert(self.state == .prepare);
 
     const w = &self.buffer.writer;
     _ = w.consumeAll();
@@ -334,13 +334,13 @@ pub fn prepareRequest(self: *TrackerHttp, alloc: std.mem.Allocator, stats: *cons
         .connection => |*conn| {
             const text = w.buffered();
             const encryptedSize = conn.encryptedLength(text.len);
-            utils.assert(encryptedSize <= std.math.maxInt(u16));
+            std.debug.assert(encryptedSize <= std.math.maxInt(u16));
 
             const encrypted = try alloc.alloc(u8, encryptedSize);
             defer alloc.free(encrypted);
 
             const res = try conn.encrypt(text, encrypted);
-            utils.assert(res.ciphertext.len == encrypted.len);
+            std.debug.assert(res.ciphertext.len == encrypted.len);
 
             _ = w.consumeAll();
             try w.writeAll(encrypted);
@@ -353,7 +353,7 @@ pub fn prepareRequest(self: *TrackerHttp, alloc: std.mem.Allocator, stats: *cons
 
 /// true - wrote all, false - still data to be written
 pub fn sendRequest(self: *TrackerHttp) !bool {
-    utils.assert(self.state == .send);
+    std.debug.assert(self.state == .send);
 
     const wrote = try self.socket.write(self.buffer.written()) orelse return false;
     _ = self.buffer.writer.consume(wrote);
@@ -367,7 +367,7 @@ pub fn sendRequest(self: *TrackerHttp) !bool {
 }
 
 pub fn readRequest(self: *TrackerHttp, alloc: std.mem.Allocator) !?[]u8 {
-    utils.assert(self.state == .read);
+    std.debug.assert(self.state == .read);
 
     const readBuf = switch (self.tls) {
         .connection => blk: {

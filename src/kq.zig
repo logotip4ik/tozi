@@ -1,8 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const utils = @import("utils.zig");
-
 fd: std.posix.fd_t,
 
 evs: [MAX_EVENTS]KEvent = undefined,
@@ -88,7 +86,7 @@ pub fn deleteTimer(self: *KQ, id: usize) !void {
 
 /// subscribe to read or write of socket
 pub inline fn subscribe(self: *KQ, socket: std.posix.fd_t, comptime kind: Kind, udata: usize) !void {
-    utils.assert(udata != 0);
+    std.debug.assert(udata != 0);
 
     const filter = switch (kind) {
         .read => std.c.EVFILT.READ,
@@ -114,7 +112,7 @@ pub inline fn subscribe(self: *KQ, socket: std.posix.fd_t, comptime kind: Kind, 
 }
 
 pub inline fn enable(self: *KQ, socket: std.posix.fd_t, comptime kind: Kind, udata: usize) !void {
-    utils.assert(udata != 0);
+    std.debug.assert(udata != 0);
 
     const filter = switch (kind) {
         .read => std.c.EVFILT.READ,
@@ -244,7 +242,7 @@ pub fn next(self: *KQ) NextError!?CustomEvent {
     const ev = self.evs[self.evs_index];
     self.evs_index += 1;
 
-    utils.assert(ev.udata != 0);
+    std.debug.assert(ev.udata != 0);
 
     var err: ?std.posix.E = null;
 
@@ -276,7 +274,7 @@ pub fn next(self: *KQ) NextError!?CustomEvent {
 }
 
 fn emptyChangeList(self: *KQ) !void {
-    utils.assert(self.changes_count == self.changes.len);
+    std.debug.assert(self.changes_count == self.changes.len);
 
     while (true) {
         const rc = std.posix.system.kevent(

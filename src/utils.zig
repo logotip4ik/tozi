@@ -1,9 +1,5 @@
 const std = @import("std");
 
-pub inline fn assert(ok: bool) void {
-    if (!ok) unreachable;
-}
-
 pub const RqPool = struct {
     buf: []Piece,
     count: usize = 0,
@@ -151,7 +147,7 @@ pub fn TaggedPointer(comptime Union: type) type {
                 inline else => |ptr, tag| {
                     const addr = @intFromPtr(ptr);
 
-                    assert(addr % requiredAlignment == 0);
+                    std.debug.assert(addr % requiredAlignment == 0);
 
                     return addr | @intFromEnum(tag);
                 },
@@ -162,7 +158,7 @@ pub fn TaggedPointer(comptime Union: type) type {
             const tagValue = val & tagMask;
             const ptrValue = val & ptrMask;
 
-            assert(tagValue < unionFields.len);
+            std.debug.assert(tagValue < unionFields.len);
 
             const valueType: EnumFromU = @enumFromInt(tagValue);
 
@@ -230,7 +226,7 @@ pub fn parseCompactAddress(in: [6]u8) std.Io.net.IpAddress {
 }
 
 pub fn compactAddress(addr: std.Io.net.IpAddress, bytes: []u8) void {
-    assert(bytes.len >= 6);
+    std.debug.assert(bytes.len >= 6);
 
     // only ipv4
     switch (addr) {

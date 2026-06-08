@@ -390,7 +390,7 @@ pub fn nextOperation(self: *Tracker, alloc: std.mem.Allocator) !?Operation {
 }
 
 pub fn startClient(self: *Tracker, alloc: std.mem.Allocator, io: std.Io) !void {
-    utils.assert(self.queued != null);
+    std.debug.assert(self.queued != null);
 
     while (true) {
         const url = self.tiers.items[self.used.tier].items[self.used.i];

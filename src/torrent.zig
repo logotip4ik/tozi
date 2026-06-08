@@ -3,6 +3,8 @@ const std = @import("std");
 const Bencode = @import("bencode.zig");
 const Magnet = @import("magnet.zig");
 
+const hash = @import("hash");
+
 pub const File = struct {
     /// should include `dirname` from torrent if there was one
     path: []const []const u8,
@@ -160,7 +162,7 @@ pub fn fromSlice(alloc: std.mem.Allocator, noalias slice: []const u8) !Torrent {
         .private = undefined,
     };
 
-    std.crypto.hash.Sha1.hash(slice[info.start .. info.start + info.len], &torrent.info_hash, .{});
+    hash.hash(slice[info.start .. info.start + info.len], &torrent.info_hash);
 
     try torrent.inheritInfo(alloc, info.inner.dict);
 

@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 
 const Torrent = @import("torrent.zig");
 const proto = @import("proto.zig");
+const hash = @import("hash");
 
 pub const FileRef = struct {
     /// was created right now, or existed in fs before, useful for `collectPieces` function
@@ -74,7 +75,7 @@ pub fn collectPieces(
     var bitset: std.bit_set.DynamicBitSetUnmanaged = try .initEmpty(alloc, numberOfPieces);
     errdefer bitset.deinit(alloc);
 
-    var hash: [20]u8 = undefined;
+    var out: [20]u8 = undefined;
 
     var sreader: SReader = try .init(alloc, torrentPieceLen);
     defer sreader.deinit(alloc);
@@ -86,9 +87,9 @@ pub fn collectPieces(
 
         const piece = try sreader.next(toread, self.files);
 
-        std.crypto.hash.Sha1.hash(piece, &hash, .{});
+        hash.hash(piece, &out);
 
-        if (std.mem.eql(u8, hash[0..20], pieces[i * 20 ..][0..20])) {
+        if (std.mem.eql(u8, out[0..20], pieces[i * 20 ..][0..20])) {
             bitset.set(i);
         }
     }

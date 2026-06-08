@@ -1,6 +1,5 @@
 const std = @import("std");
 
-const utils = @import("utils.zig");
 const proto = @import("proto.zig");
 const Torrent = @import("torrent.zig");
 
@@ -137,7 +136,9 @@ pub fn writePiece(
     const buf = try self.getPieceBuf(alloc, piece.index, pieceLen);
 
     if (!buf.hasBlock(piece.begin)) {
-        @memcpy(buf.bytes[piece.begin .. piece.begin + piece.len], bytes[0..piece.len]);
+        std.debug.assert(piece.len == bytes.len);
+
+        @memcpy(buf.bytes[piece.begin .. piece.begin + piece.len], bytes);
         buf.markBlock(piece.begin);
         buf.fetched += piece.len;
     }
@@ -233,7 +234,7 @@ pub fn downloading(self: *PieceManager, index: u32) void {
 }
 
 pub fn reset(self: *PieceManager, index: u32) void {
-    utils.assert(self.pieces[index] != .missing);
+    std.debug.assert(self.pieces[index] != .missing);
 
     self.pieces[index] = .missing;
     self.missing_count += 1;
@@ -242,7 +243,7 @@ pub fn reset(self: *PieceManager, index: u32) void {
 }
 
 pub fn complete(self: *PieceManager, piece: *PieceBuf) void {
-    utils.assert(self.pieces[piece.index] != .have);
+    std.debug.assert(self.pieces[piece.index] != .have);
 
     self.pieces[piece.index] = .have;
     self.completed_count += 1;

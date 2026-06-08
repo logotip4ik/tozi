@@ -1,6 +1,5 @@
 const std = @import("std");
 
-const utils = @import("utils.zig");
 const Bencode = @import("bencode.zig");
 
 const Handshake = @This();
@@ -212,7 +211,7 @@ pub const Extended = struct {
         try root.putNoClobber(alloc, "m", .{ .inner = .{ .dict = m } });
 
         if (self.req_queue) |req_queue| {
-            utils.assert(req_queue > 0);
+            std.debug.assert(req_queue > 0);
             try root.putNoClobber(alloc, "reqq", .{ .inner = .{ .int = @intCast(req_queue) } });
         }
 

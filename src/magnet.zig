@@ -5,6 +5,7 @@ const Torrent = @import("torrent.zig");
 
 const utils = @import("utils.zig");
 const proto = @import("proto.zig");
+const hash = @import("hash");
 
 info_hash: [20]u8 = undefined,
 
@@ -37,8 +38,8 @@ pub fn deinit(self: *Magnet, alloc: std.mem.Allocator) void {
 }
 
 pub fn parse(alloc: std.mem.Allocator, link: []const u8) !Magnet {
-    utils.assert(utils.isMagnet(link));
-    utils.assert(link.len > "magnet:?".len);
+    std.debug.assert(utils.isMagnet(link));
+    std.debug.assert(link.len > "magnet:?".len);
 
     var magnet = Magnet{};
     errdefer magnet.deinit(alloc);
@@ -237,9 +238,9 @@ pub fn isComplete(self: *const Magnet) bool {
 pub fn isValid(self: *const Magnet) bool {
     const buffer = self.buffer orelse return false;
 
-    var hash: [20]u8 = undefined;
+    var out: [20]u8 = undefined;
 
-    std.crypto.hash.Sha1.hash(buffer, &hash, .{});
+    hash.hash(buffer, &out);
 
-    return std.mem.eql(u8, hash[0..20], self.info_hash[0..20]);
+    return std.mem.eql(u8, out[0..20], self.info_hash[0..20]);
 }

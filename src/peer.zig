@@ -107,7 +107,7 @@ pub fn deinit(self: *Peer, alloc: std.mem.Allocator) void {
 }
 
 pub fn fillReadBuffer(self: *Peer, alloc: std.mem.Allocator, size: usize) !?void {
-    utils.assert(size <= Torrent.BLOCK_SIZE * 16);
+    std.debug.assert(size <= Torrent.BLOCK_SIZE * 16);
 
     if (self.buf_read.writer.end >= size) {
         return;
@@ -169,7 +169,7 @@ pub fn send(self: *Peer) !bool {
 
 /// returns `true` when all data was written to socket
 pub fn addMessage(self: *Peer, message: proto.Message, data: []const u8) !bool {
-    utils.assert(self.state.isConnected());
+    std.debug.assert(self.state.isConnected());
 
     try message.writeMessage(&self.buf_write.writer, data);
 
@@ -177,7 +177,7 @@ pub fn addMessage(self: *Peer, message: proto.Message, data: []const u8) !bool {
 }
 
 pub fn writeHandshake(self: *Peer, handshake: *const Handshake) !bool {
-    utils.assert(self.state == .writeHandshake);
+    std.debug.assert(self.state == .writeHandshake);
 
     if (self.buf_write.written().len == 0) {
         try self.buf_write.writer.writeAll(&handshake.asBytes());
@@ -277,7 +277,7 @@ pub fn compareBytesReceived(_: void, a: *Peer, b: *Peer) bool {
 }
 
 pub fn readMessageStart(self: *Peer, alloc: std.mem.Allocator) !?union(enum) { keep_alive, message: proto.Message } {
-    utils.assert(self.state == .messageStart);
+    std.debug.assert(self.state == .messageStart);
 
     const len = try self.peekInt(alloc, u32, 0) orelse return null;
 
