@@ -18,6 +18,8 @@ buffers: std.hash_map.AutoHashMapUnmanaged(u32, *PieceBuf) = .empty,
 
 buffers_pool: std.array_list.Aligned(*PieceBuf, null),
 
+piece_len: u32,
+
 const PieceManager = @This();
 
 const State = enum(u2) {
@@ -58,7 +60,7 @@ pub const PieceBuf = struct {
     }
 };
 
-pub fn init(alloc: std.mem.Allocator, pieces: []const u8) !PieceManager {
+pub fn init(alloc: std.mem.Allocator, pieces: []const u8, piece_len: u32) !PieceManager {
     const number_of_pieces = pieces.len / 20;
 
     const arr = try alloc.alloc(State, number_of_pieces);
@@ -72,6 +74,7 @@ pub fn init(alloc: std.mem.Allocator, pieces: []const u8) !PieceManager {
         .completed_count = 0,
         .downloaded = 0,
         .buffers_pool = try .initCapacity(alloc, MAX_STALE_BUFFERS_COUNT),
+        .piece_len = piece_len,
     };
 }
 
@@ -102,6 +105,7 @@ pub fn fromBitset(alloc: std.mem.Allocator, torrent: *const Torrent, bitset: std
         .completed_count = completed_count,
         .downloaded = downloaded,
         .buffers_pool = try .initCapacity(alloc, MAX_STALE_BUFFERS_COUNT),
+        .piece_len = torrent.piece_len,
     };
 }
 
@@ -133,7 +137,7 @@ pub fn writePiece(
         return null;
     }
 
-    const buf = try self.getPieceBuf(alloc, piece.index, pieceLen);
+    const buf = try self.getPieceBuf(alloc, piece.index);
 
     if (!buf.hasBlock(piece.begin)) {
         std.debug.assert(piece.len == bytes.len);
@@ -155,7 +159,6 @@ pub fn getPieceBuf(
     self: *PieceManager,
     alloc: std.mem.Allocator,
     index: u32,
-    len: u32,
 ) !*PieceBuf {
     const res = try self.buffers.getOrPut(alloc, index);
 
@@ -169,7 +172,7 @@ pub fn getPieceBuf(
 
             buf.* = .{
                 .index = index,
-                .bytes = try alloc.alloc(u8, len),
+                .bytes = try alloc.alloc(u8, self.piece_len),
                 .received = .initEmpty(),
                 .fetched = 0,
             };

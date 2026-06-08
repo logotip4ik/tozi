@@ -171,7 +171,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
         }
 
         break :blk try .fromBitset(alloc, &torrent, bitset);
-    } else try .init(alloc, torrent.pieces);
+    } else try .init(alloc, torrent.pieces, torrent.piece_len);
     defer pieces.deinit(alloc);
 
     if (command == .verify or pieces.isDownloadComplete()) {

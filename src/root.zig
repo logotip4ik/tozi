@@ -706,7 +706,7 @@ pub fn downloadTorrent(
                         peer.state = .messageStart;
                         peer.bytes_received +|= chunkBytes.len;
 
-                        if (piece.index > total_pieces) {
+                        if (piece.index >= total_pieces) {
                             @branchHint(.unlikely);
                             std.log.err("peer {d} sent unknown piece message: {d}", .{
                                 peer.socket.fd,
@@ -751,7 +751,7 @@ pub fn downloadTorrent(
                             continue;
                         }
 
-                        if (request.index > total_pieces or request.len > Torrent.BLOCK_SIZE) {
+                        if (request.index >= total_pieces or request.len > Torrent.BLOCK_SIZE) {
                             @branchHint(.unlikely);
                             std.log.err("peer: {d} sent invalid request message: {any}", .{
                                 peer.socket.fd,
