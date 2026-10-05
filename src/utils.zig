@@ -114,28 +114,28 @@ pub fn writeQueryToStream(
 }
 
 pub fn TaggedPointer(comptime Union: type) type {
-    const unionFields = switch (@typeInfo(Union)) {
-        .@"union" => |x| x.fields,
+    const union_field_names = switch (@typeInfo(Union)) {
+        .@"union" => |x| x.field_names,
         else => @compileError("TaggedPointer requires a union type"),
     };
 
     // Calculate how many bits we need to store the "tag" (the enum index)
     // 2 fields = 1 bit, 4 fields = 2 bits, 8 fields = 3 bits, etc.
-    const tagBits = std.math.log2_int_ceil(usize, unionFields.len);
+    const tagBits = std.math.log2_int_ceil(usize, union_field_names.len);
     const requiredAlignment = @as(usize, 1) << tagBits;
 
     const tagMask = requiredAlignment - 1;
     const ptrMask = ~tagMask;
 
-    for (unionFields) |field| {
-        switch (@typeInfo(field.type)) {
+    for (@typeInfo(Union).@"union".field_types, 0..) |field_type, i| {
+        switch (@typeInfo(field_type)) {
             .pointer => |ptr| {
-                const alignment = ptr.alignment orelse @alignOf(ptr.child);
+                const alignment = ptr.attrs.@"align" orelse @alignOf(ptr.child);
                 if (alignment < requiredAlignment) {
-                    @compileError("Field '" ++ field.name ++ "' does not have enough alignment for this TaggedPointer.");
+                    @compileError("Field '" ++ union_field_names[i] ++ "' does not have enough alignment for this TaggedPointer.");
                 }
             },
-            else => @compileError("expected " ++ field.name ++ "to be a pointer"),
+            else => @compileError("expected " ++ union_field_names[i] ++ "to be a pointer"),
         }
     }
 
@@ -158,7 +158,7 @@ pub fn TaggedPointer(comptime Union: type) type {
             const tagValue = val & tagMask;
             const ptrValue = val & ptrMask;
 
-            std.debug.assert(tagValue < unionFields.len);
+            std.debug.assert(tagValue < union_field_names.len);
 
             const valueType: EnumFromU = @enumFromInt(tagValue);
 

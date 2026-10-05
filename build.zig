@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) void {
     const hashMod = b.addModule("hash", .{
         .root_source_file = b.path("src/hash.zig"),
         .target = target,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
     });
 
     const toziMod = b.addModule("tozi", .{
@@ -68,9 +68,7 @@ pub fn build(b: *std.Build) void {
 
     run_cmd.step.dependOn(b.getInstallStep());
 
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_mod_tests = b.addRunArtifact(b.addTest(.{ .root_module = toziMod }));
 

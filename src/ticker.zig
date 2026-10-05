@@ -54,7 +54,7 @@ pub fn onTick(
     const percent = (pieces.completed_count * 100) / self.total_pieces;
     const bytes_per_second = bytes_per_tick / 3;
 
-    if (builtin.mode == .Debug) {
+    if (builtin.mode == .debug) {
         self.out_writer.print("{d}% {d}/{d} (peers: {d}, speed: {Bi:6.2})\n", .{
             percent,
             pieces.completed_count,

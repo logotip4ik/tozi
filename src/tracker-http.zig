@@ -64,7 +64,7 @@ pub fn init(
     const port: u16 = if (uri.port) |x| x else if (isHttps) 443 else 80;
 
     var host_buffer: [std.Io.net.HostName.max_len]u8 = undefined;
-    const host = try uri.getHost(&host_buffer);
+    const host = try std.Io.net.HostName.fromUri(uri, &host_buffer);
 
     var elem_buf: [16]std.Io.net.HostName.LookupResult = undefined;
     var queue: std.Io.Queue(std.Io.net.HostName.LookupResult) = .init(&elem_buf);
@@ -160,7 +160,7 @@ pub const TlsHandshake = struct {
         const client = Tls.nonblock.Client.init(.{
             .host = host,
             .root_ca = ca_bundle,
-            .insecure_skip_verify = builtin.is_test or builtin.mode == .Debug,
+            .insecure_skip_verify = builtin.is_test or builtin.mode == .debug,
             .now = std.Io.Clock.real.now(io),
             .rng = rng,
         });
@@ -622,8 +622,8 @@ test "writes correct http request" {
     defer t.buffer.deinit();
 
     try t.prepareRequest(alloc, &.{
-        .info_hash = .{1} ** 20,
-        .peer_id = .{1} ** 20,
+        .info_hash =  @splat(1),
+        .peer_id = @splat(1),
         .num_want = 0,
         .downloaded = 0,
         .uploaded = 0,
@@ -671,7 +671,7 @@ test "make request" {
 
     const stats: tracker_utils.Stats = .{
         .info_hash = torrent.info_hash,
-        .peer_id = .{1} ** 20,
+        .peer_id = @splat(1),
         .num_want = 50,
         .downloaded = 0,
         .uploaded = 0,
@@ -738,7 +738,7 @@ test "make https request" {
 
     const stats: tracker_utils.Stats = .{
         .info_hash = torrent.info_hash,
-        .peer_id = .{1} ** 20,
+        .peer_id = @splat(1),
         .num_want = 50,
         .downloaded = 0,
         .uploaded = 0,

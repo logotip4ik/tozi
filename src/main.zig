@@ -4,7 +4,7 @@ const build_options = @import("build_options");
 
 const tozi = @import("tozi");
 
-const Heap = if (builtin.mode == .Debug) struct {
+const Heap = if (builtin.mode == .debug) struct {
     gpa: std.heap.DebugAllocator(.{}),
 
     pub fn init() @This() {

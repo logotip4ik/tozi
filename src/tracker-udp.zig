@@ -74,7 +74,7 @@ pub fn init(
     const port: u16 = uri.port orelse return error.MissingPort;
 
     var host_buffer: [std.Io.net.HostName.max_len]u8 = undefined;
-    const host = try uri.getHost(&host_buffer);
+    const host = try std.Io.net.HostName.fromUri(uri, &host_buffer);
 
     var elem_buf: [16]std.Io.net.HostName.LookupResult = undefined;
     var queue: std.Io.Queue(std.Io.net.HostName.LookupResult) = .init(&elem_buf);
@@ -317,10 +317,8 @@ test "prepareAnnounce" {
     t.connectionId = 0x123456789ABCDEF0;
     t.state = .prepare_announce;
 
-    var infoHash: [20]u8 = undefined;
-    @memcpy(&infoHash, &([_]u8{1} ** 20));
-    var peerId: [20]u8 = undefined;
-    @memcpy(&peerId, &([_]u8{2} ** 20));
+    const infoHash: [20]u8 = @splat(1);
+    const peerId: [20]u8 = @splat(2);
 
     const stats: tracker_utils.Stats = .{
         .info_hash = infoHash,
@@ -343,11 +341,13 @@ test "prepareAnnounce" {
     var reader: std.Io.Reader = .fixed(written);
     reader.toss(16);
 
+    const expectedInfoHashOut: [20]u8 = @splat(1);
     const infoHashOut = reader.take(20) catch unreachable;
-    try std.testing.expectEqualSlices(u8, &([_]u8{1} ** 20), infoHashOut);
+    try std.testing.expectEqualSlices(u8, &expectedInfoHashOut, infoHashOut);
 
+    const expectedPeerIdOut: [20]u8 = @splat(2);
     const peerIdOut = reader.take(20) catch unreachable;
-    try std.testing.expectEqualSlices(u8, &([_]u8{2} ** 20), peerIdOut);
+    try std.testing.expectEqualSlices(u8, &expectedPeerIdOut, peerIdOut);
 
     const downloaded = reader.takeInt(u64, .big);
     try std.testing.expectEqual(@as(u64, 100), downloaded);

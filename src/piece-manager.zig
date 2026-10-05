@@ -173,7 +173,7 @@ pub fn getPieceBuf(
             buf.* = .{
                 .index = index,
                 .bytes = try alloc.alloc(u8, self.piece_len),
-                .received = .initEmpty(),
+                .received = .empty,
                 .fetched = 0,
             };
 
@@ -186,7 +186,7 @@ pub fn getPieceBuf(
 
 pub fn consumePieceBuf(self: *PieceManager, alloc: std.mem.Allocator, piece: *PieceBuf) void {
     piece.fetched = 0;
-    piece.received = .initEmpty();
+    piece.received = .empty;
 
     self.buffers_pool.appendBounded(piece) catch {
         piece.deinit(alloc);

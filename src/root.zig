@@ -557,13 +557,17 @@ pub fn downloadTorrent(
                         peer.state = .messageStart;
                     },
                     .unchoke => {
+                        const needs_log = peer.choked == true;
+
                         peer.choked = false;
                         peer.state = .messageStart;
 
                         const ready = try peer.fillRqPool(torrent, pieces);
                         if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
 
-                        std.log.info("peer: {d}, received unchoke message, {d} in flight requests", .{ peer.socket.fd, peer.in_flight.count });
+                        if (needs_log) {
+                            std.log.info("peer: {d}, received unchoke message, {d} in flight requests", .{ peer.socket.fd, peer.in_flight.count });
+                        }
                     },
                     .have => |piece| {
                         peer.state = .messageStart;
@@ -1061,7 +1065,10 @@ pub fn downloadMagnet(
         const peer = tagged_pointer.peer;
         if (ev.err) |err| {
             peer.state = .dead;
-            std.log.err("peer: {d} received {t}", .{ peer.socket.fd, err });
+
+            if (!peer.choked) {
+                std.log.err("peer: {d} received {t}", .{ peer.socket.fd, err });
+            }
         }
 
         if (ev.kind == .write and !peer.state.isDead()) sw: switch (peer.state) {

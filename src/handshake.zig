@@ -36,8 +36,8 @@ pub const Protocols = packed struct {
 pub fn init(peer_id: [20]u8, info_hash: [20]u8, protocols: Protocols) Handshake {
     var reserved: Reserved = .{};
 
-    inline for (std.meta.fields(Protocols)) |field| {
-        @field(reserved, field.name) = @field(protocols, field.name);
+    inline for (@typeInfo(Protocols).@"struct".field_names) |field_name| {
+        @field(reserved, field_name) = @field(protocols, field_name);
     }
 
     return Handshake{
@@ -91,8 +91,8 @@ pub fn matchExtensions(self: Handshake, buffer: []const u8) ValidateError!Protoc
 
     var proto: Protocols = .{};
 
-    inline for (std.meta.fields(Protocols)) |field| {
-        @field(proto, field.name) = @field(self.reserved, field.name) and @field(reserved, field.name);
+    inline for (@typeInfo(Protocols).@"struct".field_names) |field_name| {
+        @field(proto, field_name) = @field(self.reserved, field_name) and @field(reserved, field_name);
     }
 
     return proto;

@@ -134,7 +134,7 @@ pub fn deinit(self: *Tracker, alloc: std.mem.Allocator) void {
     self.client = .none;
 }
 
-const blocked_addresses = if (builtin.mode != .Debug) [_]std.Io.net.IpAddress{
+const blocked_addresses = if (builtin.mode != .debug) [_]std.Io.net.IpAddress{
     std.Io.net.IpAddress.parse("0.0.0.0", 0) catch unreachable,
     std.Io.net.IpAddress.parse("127.0.0.1", 0) catch unreachable,
     std.Io.net.IpAddress.parse("255.255.255.255", 0) catch unreachable,
@@ -148,6 +148,8 @@ pub fn addNewAddr(self: *Tracker, alloc: std.mem.Allocator, peer: std.Io.net.IpA
     switch (peer) {
         .ip6 => return,
         .ip4 => |ip| {
+            if (ip.port == 0) return;
+
             const a: u32 = @bitCast(ip.bytes);
 
             for (blocked_addresses) |addr| {
@@ -532,7 +534,7 @@ pub fn computeBep40Priority(
         std.mem.writeInt(u16, buffer[0..2], if (is_smaller) my_port else peer_port, .big);
         std.mem.writeInt(u16, buffer[2..4], if (is_smaller) peer_port else my_port, .big);
 
-        return std.hash.crc.Crc32Iscsi.hash(&buffer);
+        return std.hash.crc.@"CRC-32/ISCSI".hash(&buffer);
     }
 
     // 2. Determine the mask based on subnet match
@@ -568,7 +570,7 @@ pub fn computeBep40Priority(
     }
 
     // 5. Calculate and return CRC32-C
-    return std.hash.crc.Crc32Iscsi.hash(&buffer);
+    return std.hash.crc.@"CRC-32/ISCSI".hash(&buffer);
 }
 
 test "BEP 40 Official Example 1 - Different /16" {
