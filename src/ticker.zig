@@ -63,7 +63,7 @@ pub fn onTick(
             bytes_per_second,
         }) catch {};
     } else {
-        self.out_writer.print("{d}% {Bi:6.2}/s\r", .{
+        self.out_writer.print("{d}% {Bi:6.2}/s   \r", .{
             percent,
             bytes_per_second,
         }) catch {};
