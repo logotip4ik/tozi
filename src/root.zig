@@ -21,9 +21,11 @@ pub const hash = @import("hash");
 const ENABLE_FAST = true;
 const ENABLE_EXTENSION = true;
 const ENABLE_PEX = true;
-const PEERS_MAX = 30;
+const PEERS_MAX = 80;
 const CLIENT_NAME = std.fmt.comptimePrint("Tozi {f}", .{build_options.version});
 const WORKER_MESSAGE_SIZE = 20;
+const REANNOUNCE_DELAY_MS = 2 * 60 * std.time.ms_per_s;
+const UPLOAD_CREDIT = 4 * 1024 * 1024;
 
 const tg = utils.TaggedPointer(union(enum) {
     tracker: *Tracker,
@@ -108,6 +110,8 @@ pub fn downloadTorrent(
     while (try kq.next()) |event| {
         if (event.kind == .timer) switch (tg.unpack(event.ident)) {
             .tracker => {
+                tracker.reannounce_pending = false;
+
                 tracker.queueEventIfEmpty(.{
                     .info_hash = torrent.info_hash,
                     .peer_id = peer_id,
@@ -211,7 +215,16 @@ pub fn downloadTorrent(
                     for (peers.items) |p| {
                         if (@intFromPtr(p) == peer_ptr and p.id == peer_ident) {
                             if (p.working_on) |*x| x.unset(piece.index);
-                            if (!piece_is_valid) break;
+                            if (!piece_is_valid) {
+                                p.bad_pieces +|= 1;
+                                if (p.bad_pieces >= 3) {
+                                    std.log.warn("banning {f}", .{p.address});
+                                    p.state = .dead;
+                                    // wake it so the dead-peer path removes it
+                                    try kq.subscribe(p.socket.fd, .write, tg.pack(.{ .peer = p }));
+                                }
+                                break;
+                            }
                         }
 
                         if (piece_is_valid and p.state.isConnected()) {
@@ -399,9 +412,9 @@ pub fn downloadTorrent(
                             .client_name = CLIENT_NAME,
                             .your_ip = utils.addressToYourIp(peer.address),
                             .map = .{
-                                .pex = if (ENABLE_PEX) @intFromEnum(Handshake.Extended.Key.Pex) else null,
-                                .donthave = @intFromEnum(Handshake.Extended.Key.Donthave),
-                                .metadata = @intFromEnum(Handshake.Extended.Key.Metadata),
+                                .pex = if (ENABLE_PEX) @backingInt(Handshake.Extended.Key.Pex) else null,
+                                .donthave = @backingInt(Handshake.Extended.Key.Donthave),
+                                .metadata = @backingInt(Handshake.Extended.Key.Metadata),
                             },
                         };
 
@@ -552,15 +565,39 @@ pub fn downloadTorrent(
                             },
                         }
                     },
-                    .choke => {
-                        peer.choked = true;
+                    .choke => blk: {
                         peer.state = .messageStart;
+                        peer.choked = true;
+
+                        std.log.debug("peer: {d} ({f}) choke, in flight: {d}, received: {d} KiB", .{
+                            peer.id,
+                            peer.address,
+                            peer.in_flight.count,
+                            peer.bytes_received / 1024,
+                        });
+
+                        if (!peer.protocols.fast) {
+                            peer.dropRequests(pieces);
+                            break :blk;
+                        }
+
+                        const index = peer.working_piece orelse break :blk;
+                        if (std.mem.indexOfScalar(u32, peer.allowed_fast.items, index) != null) {
+                            break :blk;
+                        }
+
+                        pieces.reset(index);
+                        if (peer.working_on) |*w| w.unset(index);
+                        peer.working_piece = null;
+                        peer.working_piece_offset = 0;
                     },
                     .unchoke => {
                         const needs_log = peer.choked == true;
 
                         peer.choked = false;
                         peer.state = .messageStart;
+
+                        peer.retryRejected();
 
                         const ready = try peer.fillRqPool(torrent, pieces);
                         if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
@@ -576,6 +613,11 @@ pub fn downloadTorrent(
                             std.log.err("unexpected empty bitfield with have message", .{});
                             continue;
                         };
+
+                        if (piece >= total_pieces) {
+                            peer.state = .dead;
+                            break :readblk;
+                        }
 
                         bitfield.set(piece);
 
@@ -677,22 +719,13 @@ pub fn downloadTorrent(
                     },
                     .reject_request => |piece| {
                         peer.state = .messageStart;
-                        if (pieces.pieces[piece.index] == .missing) {
-                            continue;
+
+                        if (piece.index >= total_pieces) {
+                            peer.state = .dead;
+                            break :readblk;
                         }
 
-                        peer.in_flight.receive(.{
-                            .index = piece.index,
-                            .begin = piece.begin,
-                        }) catch {};
-
-                        pieces.reset(piece.index);
-                        if (peer.working_on) |*working_on| working_on.unset(piece.index);
-
-                        if (peer.working_piece) |x| if (x == piece.index) {
-                            peer.working_piece = null;
-                            peer.working_piece_offset = 0;
-                        };
+                        peer.rejected(pieces, piece.index, piece.begin);
 
                         const ready = try peer.fillRqPool(torrent, pieces);
                         if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
@@ -720,12 +753,23 @@ pub fn downloadTorrent(
                             break :readblk;
                         }
 
-                        peer.in_flight.receive(.{ .index = piece.index, .begin = piece.begin }) catch {};
+                        const pieceLen = torrent.getPieceSize(piece.index);
+                        if (@as(u64, piece.begin) + piece.len > pieceLen) {
+                            peer.state = .dead;
+                            break :readblk;
+                        }
+
+                        const expected_len = @min(Torrent.BLOCK_SIZE, pieceLen - piece.begin);
+                        if (piece.len != expected_len) {
+                            peer.state = .dead;
+                            break :readblk;
+                        }
+
+                        peer.in_flight.receive(.{ .index = piece.index, .begin = piece.begin }) catch continue;
 
                         const ready = try peer.fillRqPool(torrent, pieces);
                         if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
 
-                        const pieceLen = torrent.getPieceSize(piece.index);
                         const fullPiece = try pieces.writePiece(alloc, piece, pieceLen, chunkBytes) orelse continue;
 
                         write_group.async(io, hashAndWrite, .{
@@ -733,6 +777,7 @@ pub fn downloadTorrent(
                             write_pipe,
                             peer,
                             peer.id,
+                            peer.address,
                             fullPiece,
                             torrent,
                             files,
@@ -741,7 +786,17 @@ pub fn downloadTorrent(
                     .interested => {
                         peer.is_interested = true;
                         peer.state = .messageStart;
-                        std.log.info("peer: {d} is interested", .{peer.socket.fd});
+
+                        if (!peer.is_unchoked) {
+                            peer.is_unchoked = true;
+                            const ready = peer.addMessage(.unchoke, &.{}) catch {
+                                peer.state = .dead;
+                                break :readblk;
+                            };
+                            if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
+
+                            std.log.info("peer: {d} is interested", .{peer.socket.fd});
+                        }
                     },
                     .not_interested => {
                         peer.is_interested = false;
@@ -751,18 +806,25 @@ pub fn downloadTorrent(
                     .request => |request| {
                         peer.state = .messageStart;
 
-                        if (peer.bytes_sent > peer.bytes_received or !peer.is_interested or !peer.is_unchoked) {
-                            continue;
-                        }
-
-                        if (request.index >= total_pieces or request.len > Torrent.BLOCK_SIZE) {
-                            @branchHint(.unlikely);
-                            std.log.err("peer: {d} sent invalid request message: {any}", .{
-                                peer.socket.fd,
-                                request,
-                            });
+                        if (request.index >= total_pieces or request.len > Torrent.BLOCK_SIZE or
+                            @as(u64, request.begin) + request.len > torrent.getPieceSize(request.index))
+                        {
                             peer.state = .dead;
                             break :readblk;
+                        }
+
+                        if (!peer.is_unchoked or pieces.pieces[request.index] != .have or
+                            peer.bytes_sent > peer.bytes_received + UPLOAD_CREDIT or
+                            peer.buf_write.written().len > 1024 * 1024) // slow reader
+                        {
+                            if (peer.protocols.fast) {
+                                const ready = peer.addMessage(.{ .reject_request = request }, &.{}) catch {
+                                    peer.state = .dead;
+                                    break :readblk;
+                                };
+                                if (!ready) try kq.enable(peer.socket.fd, .write, event.udata);
+                            }
+                            continue;
                         }
 
                         std.log.info("peer: {d} sending {any}", .{ peer.socket.fd, request });
@@ -847,10 +909,10 @@ fn initializeNewPeers(
         if (peers.items.len == peers.capacity) return;
     }
 
-    const addrs_new_count = tracker.addrs.items.len - tracker.addr_current;
-    if (peers.items.len == 0 and addrs_new_count == 0) {
-        std.log.info("no pending or alive peers left", .{});
-        return error.DeadTorrent;
+    const out_of_addrs = tracker.addr_current >= tracker.addrs.items.len;
+    if (out_of_addrs and tracker.client == .none and !tracker.reannounce_pending) {
+        try kq.addTimer(tg.pack(.{ .tracker = tracker }), REANNOUNCE_DELAY_MS, .{ .periodic = false });
+        tracker.reannounce_pending = true;
     }
 }
 
@@ -859,6 +921,7 @@ fn hashAndWrite(
     writeFd: std.posix.socket_t,
     peer_ptr: *const Peer,
     peer_id: u32,
+    peer_address: std.Io.net.IpAddress,
     piece: *PieceManager.PieceBuf,
     torrent: *const Torrent,
     files: *const Files,
@@ -887,7 +950,7 @@ fn hashAndWrite(
     } else {
         @branchHint(.unlikely);
 
-        std.log.warn("piece: {d} corrupt from peer {d}", .{ piece.index, peer_ptr.socket.fd });
+        std.log.warn("piece: {d} corrupt, last block from {f}", .{ piece.index, peer_address });
 
         // mark as errored
         piece.fetched = 0;
@@ -968,6 +1031,8 @@ pub fn downloadMagnet(
     while (try kq.next()) |ev| {
         if (ev.kind == .timer) switch (tg.unpack(ev.ident)) {
             .tracker => {
+                tracker.reannounce_pending = false;
+
                 tracker.queueEventIfEmpty(.{
                     .info_hash = magnet.info_hash,
                     .peer_id = peer_id,
@@ -1135,7 +1200,7 @@ pub fn downloadMagnet(
                     var extended: Handshake.Extended = .{
                         .client_name = CLIENT_NAME,
                         .your_ip = utils.addressToYourIp(peer.address),
-                        .map = .{ .metadata = @intFromEnum(Handshake.Extended.Key.Metadata) },
+                        .map = .{ .metadata = @backingInt(Handshake.Extended.Key.Metadata) },
                     };
 
                     var buffer: [256]u8 = undefined;
@@ -1276,12 +1341,7 @@ pub fn downloadMagnet(
                 }
             }
 
-            const addrs_new_count = tracker.addrs.items.len - tracker.addr_current;
-            if (peers.items.len == 0 and addrs_new_count == 0) {
-                try kq.addTimer(tracker_tagged_pointer, 0, .{ .periodic = false });
-            } else {
-                try initializeNewPeers(alloc, &peer_allocator, &peers, &tracker, kq);
-            }
+            try initializeNewPeers(alloc, &peer_allocator, &peers, &tracker, kq);
         }
     }
 }

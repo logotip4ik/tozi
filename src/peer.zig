@@ -31,6 +31,7 @@ is_unchoked: bool = false,
 
 bytes_received: usize = 0,
 bytes_sent: usize = 0,
+bad_pieces: u8 = 0,
 
 buf_read: std.Io.Writer.Allocating,
 buf_write: std.Io.Writer.Allocating,
@@ -186,6 +187,32 @@ pub fn writeHandshake(self: *Peer, handshake: *const Handshake) !bool {
     return try self.send();
 }
 
+pub fn dropRequests(self: *Peer, pieces: *PieceManager) void {
+    // release all working on pieces
+    pieces.killPeer(self.working_on);
+    if (self.working_on) |*w| w.unsetAll();
+
+    self.in_flight.count = 0;
+    self.working_piece = null;
+    self.working_piece_offset = 0;
+}
+
+pub fn retryRejected(self: *Peer) void {
+    const w = if (self.working_on) |*x| x else return;
+    w.unsetAll();
+    for (self.in_flight.buf[0..self.in_flight.count]) |r| w.set(r.index);
+    if (self.working_piece) |i| w.set(i);
+}
+
+pub fn rejected(self: *Peer, pieces: *PieceManager, index: u32, begin: u32) void {
+    self.in_flight.receive(.{ .index = index, .begin = begin }) catch return;
+    pieces.reset(index);
+    if (self.working_piece == index) {
+        self.working_piece = null;
+        self.working_piece_offset = 0;
+    }
+}
+
 pub fn nextWorkingPiece(self: *Peer, pieces: *PieceManager) ?u32 {
     const working_on = self.working_on orelse {
         @branchHint(.cold);
@@ -201,7 +228,7 @@ pub fn nextWorkingPiece(self: *Peer, pieces: *PieceManager) ?u32 {
 
     if (self.choked) {
         for (self.allowed_fast.items) |index| {
-            if (pieces.canFetch(index) and !working_on.isSet(index)) {
+            if (bitfield.isSet(index) and pieces.canFetch(index) and !working_on.isSet(index)) {
                 return @intCast(index);
             }
         }

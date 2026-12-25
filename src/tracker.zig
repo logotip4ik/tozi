@@ -31,6 +31,8 @@ operation: Operation = .{ .timer = 0 },
 
 ip_vote: IpVote = .empty,
 
+reannounce_pending: bool = false,
+
 const IpVote = std.hash_map.AutoHashMapUnmanaged([4]u8, u16);
 
 const AddrWithPriority = struct {
@@ -68,7 +70,7 @@ pub const Client = union(enum) {
 };
 
 const MY_PORT_DEFAULT = 6889;
-pub const NUM_WANT_DEFAULT = 20;
+pub const NUM_WANT_DEFAULT = 200;
 
 pub fn init(
     alloc: std.mem.Allocator,

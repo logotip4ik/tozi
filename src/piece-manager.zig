@@ -237,7 +237,7 @@ pub fn downloading(self: *PieceManager, index: u32) void {
 }
 
 pub fn reset(self: *PieceManager, index: u32) void {
-    std.debug.assert(self.pieces[index] != .missing);
+    if (self.pieces[index] != .downloading) return;
 
     self.pieces[index] = .missing;
     self.missing_count += 1;
@@ -246,11 +246,12 @@ pub fn reset(self: *PieceManager, index: u32) void {
 }
 
 pub fn complete(self: *PieceManager, piece: *PieceBuf) void {
-    std.debug.assert(self.pieces[piece.index] != .have);
+    if (self.pieces[piece.index] == .have) return;
 
     self.pieces[piece.index] = .have;
     self.completed_count += 1;
     self.downloaded += piece.fetched;
+    if (self.pieces[piece.index] == .missing) self.missing_count -= 1;
 
     if (VERY_VERBOSE) std.log.debug("pieces: finished {d}", .{piece.index});
 }
