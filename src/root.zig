@@ -1060,7 +1060,6 @@ pub fn downloadMagnet(
                 std.log.info("reached timeout for tracker, trying next one...", .{});
 
                 kq.killSocket(client.socket());
-                client.deinit(alloc);
 
                 tracker.useNextUrl(alloc) catch |err| switch (err) {
                     error.NoAnnounceUrlAvailable => {
